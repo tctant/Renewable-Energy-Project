@@ -2,7 +2,7 @@
 
 An analysis of renewable electricity-generating capacity per person across 240 countries from 2000 to 2024, done in R. Looking at capacity per person instead of total capacity shows how smaller and less developed countries compare with the leaders. This ties to UN Sustainable Development Goal 7.B, which aims to expand sustainable energy in developing countries by 2030.
 
-- **Report:** https://tctant.github.io/renewable-energy-capacity-analysis
+- **Report:** https://tctant.github.io/Renewable-Energy-Project
 - **Interactive app:** https://01a1befd-ead8-12eb-f837-971c9aabedd4.share.connect.posit.cloud/
 
 ## Questions
@@ -32,11 +32,11 @@ Cleaning steps:
 
 - `analysis.Rmd`: the full analysis
 - `index.html`: the knitted report
-- `app/app.R`: Shiny app to look at any country's trend, compare it to the world, and see the fitted model
+- `app.R`: Shiny app to look at any country's trend, compare it to the world, and see the fitted model
 - `data/`: the dataset
 
 ## Running it
 
 Packages: `tidyverse`, `plotly`, `countrycode`, `shiny`
 
-Knit `analysis.Rmd` from the project root. To run the app, open `app/app.R` and click Run App.
+Knit `analysis.Rmd` from the project root. To run the app, open `app.R` and click Run App.
