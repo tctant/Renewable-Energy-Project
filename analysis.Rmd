@@ -1,0 +1,222 @@
+---
+title: "Capacity of Renewable Energy Around the World"
+author: "Tyler Tanton"
+date: "11-1-2026"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE, fig.width = 9, fig.height = 5.5)
+
+library(tidyverse)
+library(plotly)
+library(countrycode)
+```
+
+## Background and Problem
+
+- Electricity has made our modern world so much easier, through new technology in the form of the internet, modern medicine, vehicles, etc...
+- This has made us reliant on electricity, and thus, reliant on the generation of electricity.
+- Unfortunately many of the ways we create this energy are bad for the earth, this can come in the form of oil, natural gas, coal, or many others.
+- The rise of renewable energy has given us a way to create cheaper and cleaner energy.
+- Some examples include hydropower, wind, solar, geothermal, and bioenergy.
+- The main problem is that many countries don't have access or the resources to get these sources of energy.
+- This harms both those countries, who rely on outdated forms of electricity generation, and the earth, who must suffer the effect of dirty energy.
+- Because of this I wanted to look at the renewable energy capacity per person, as opposed to total creation, to see how the countries with less people and resources stack up.
+- The dataset comes from the IRENA (The International Renewable Energy Agency) coupled with UN census data and has 6000 rows of 240 countries from 2000 to 2024 with 4 variables, country/region, country code, year, and renewable capacity in watts per person.
+- This connects to UN Sustainable Development Goal 7.B, which aims to expand sustainable energy infrastructure in developing countries by 2030.
+
+### Questions and Predictions
+- How much has renewable capacity per person changed, and has the rate sped up or slowed down? I suspect that the capacity per person has greatly increased, and that in developed countries the rate is slowing down, and in less developed countries it is speeding up.
+- Is the gap between the leading countries growing or shrinking? My prediction is the same as the first question, that the developing countries are starting to catch up.
+- Which regions saw the most growth, and were there any exceptions within those regions? My assumption is the dominant regions will be North America, Oceania, and Europe, and the lacking regions being Africa and Latin America, with Asia also being lower simply because of how many people there are.
+
+## Loading the Data
+```{r load}
+renew <- read_csv("data/renewable-electricity-generating-capacity-per-capita.csv")
+
+colnames(renew) <- c("entity", "code", "year", "watts")
+colSums(is.na(renew))
+```
+
+Loaded the data into R from the original CSV file with the only change being renaming the columns. The only data missing is the country codes which have 75 missing rows from 3 groups (Developing regions, Least Developed Countries, and Small Developing Islands). These 3 groups * 25 years is why there are 75 missing entries.
+
+
+## Cleaning the Data
+
+```{r cleaning}
+countries <- renew %>%
+  filter(!is.na(code), nchar(code) == 3 | code == "OWID_KOS")
+
+regions <- renew %>%
+  filter(entity %in% c("World", "Africa (UN)", "Asia (UN)", "Europe (UN)",
+                       "Latin America and the Caribbean (UN)",
+                       "Northern America (UN)", "Oceania (UN)")) %>%
+  mutate(region = str_remove(entity, " \\(UN\\)"))
+```
+
+The data mixes countries with region totals such as World and Africa, meaning they could get counted twice. This splits it into one table for countries and one for the world and 6 UN regions.
+
+## Data Wrangling
+
+```{r dataWrangling}
+# Montenegro wasn't a country until 2006, so previous data is 0
+countries %>% filter(entity == "Montenegro", year %in% 2003:2006)
+
+# St Pierre had a weird shift where it had renewables, then went to 0. I originally thought this was an error, but after further research found out that they shut down their wind turbines that year.
+countries %>% filter(entity == "Saint Pierre and Miquelon", year %in% 2013:2016)
+
+# Barbados data is 250 in 2022, 958 in 2023, and back to 250 in 2024. This is surely an error but I couldn't find a reason for it.
+countries %>% filter(entity == "Barbados", year %in% 2021:2024)
+
+# Fixes, leave St Pierre since it was legit, Remove montenegros data from before 2005 since it isn't real 0s, just apart of Serbia, and finally set Barbados 2023 data to 250.
+countries <- countries %>%
+  filter(!(entity == "Montenegro" & year < 2005)) %>%
+  mutate(watts = ifelse(entity == "Barbados" & year == 2023, 250, watts))
+
+n_distinct(countries$entity)
+```
+
+After looking through the data I found a few countries that were irregular. First Montenegro was 0 until 2005 and jumps up to 992 after that. This seemed weird until I found out Montenegro wasn't its own country until 2006, when it broke off from Serbia. I simply removed these initial 0s from the dataset because they could bring down averages for already accounted numbers in Serbia. Next Saint Pierre and Miquelon was at 100 watts per person up until 2015 when it dropped to 0 where it has stayed. I thought this might be an error but researched it further and found that the island had a small wind farm that shut down in 2015 (Batiactu). Since this is legitimate I left the data alone. Lastly Barbados went from 250 in 2022 to 958 in 2023, and right back to 250 the next year. I couldn't find any reason for this and since countries don't quadruple their renewable capacity, then drop back the next year, I decided to just set the 2023 data to 250. I thought this would be a better solution than leaving the likely error alone, or by removing Barbados all together.
+
+## Current state of renewable energy
+
+```{r histogram, echo=FALSE}
+countries %>%
+  filter(year == 2024) %>%
+  ggplot(aes(x = watts)) +
+  geom_histogram(binwidth = 250, boundary = 0, fill = "darkgreen", color = "white") +
+  theme_bw() + ggtitle("Renewable Capacity per Person in 2024") +
+  xlab("Watts per Person") + ylab("Number of Countries") +
+  theme(plot.title = element_text(face = "bold", hjust = 0.5, size = 16))
+
+countries %>%
+  filter(year == 2024) %>%
+  summarise(mean = mean(watts), median = median(watts))
+
+countries %>%
+  filter(year == 2024) %>%
+  arrange(desc(watts)) %>%
+  head(5)
+```
+
+```{r histogram1000, echo = FALSE}
+countries %>%
+  filter(year == 2024, watts < 1000) %>%
+  ggplot(aes(x = watts)) +
+  geom_histogram(binwidth = 50, boundary = 0, fill = "darkgreen", color = "white") +
+  theme_bw() + ggtitle("Countries Under 1,000 Watts per Person in 2024") +
+  xlab("Watts per Person") + ylab("Number of Countries") +
+  theme(plot.title = element_text(face = "bold", hjust = 0.5, size = 16))
+```
+
+These are both showing the exact same graph, just the second one is zoomed in to only show countries under 1,000 watts per person. This is to give a more accurate view with well over half of the countries being in the first bar of the first graph. The Histogram shows a great picture of how many countries actually have very little renewable energy even in 2024, and how there are a few countries leading by a large margin.
+
+## Question 1, Has the rate of renewables increased?
+
+```{r q1, echo=FALSE}
+region_plot = ggplot(regions, aes(x = year, y = watts, color = region)) +
+  geom_line(linewidth = 1) +
+  theme_bw() + ggtitle("Renewable Capacity per Person by Region") +
+  xlab("Year") + ylab("Watts per Person") + labs(color = "Region") +
+  theme(plot.title = element_text(face = "bold", hjust = 0.5, size = 16))
+
+ggplotly(region_plot)
+```
+
+Total production greatly increased, however rate greatly depends on the region. The world went from 138 in 2005 to 247 in 2015, and then to 544 in 2024. So overall the rate did increase from slightly under doubling, to slightly over doubling, leading to exponential looking graphs. However my prediction was completely wrong with North America, Europe, and Oceania rates all roughly doubling, while Latin America lags and Africa stays relatively still. Also Asia had the greatest relative rate, over tripling from 2014 to 2024.
+
+## Question 2, is the gap shrinking?
+
+```{r q2, echo=FALSE}
+countries %>%
+  filter(year %in% c(2000, 2012, 2024)) %>%
+  group_by(year) %>%
+  summarise(bottom_of_box = quantile(watts, 0.25),
+            median = median(watts),
+            top_of_box = quantile(watts, 0.75),
+            mean = mean(watts),
+            sd = sd(watts)) %>%
+  mutate(sd_over_mean = sd / mean)
+```
+
+```{r boxplot, echo=FALSE}
+countries %>%
+  filter(year %in% c(2000, 2012, 2024)) %>%
+  ggplot(aes(x = factor(year), y = watts)) +
+  geom_boxplot(fill = "lightgreen") +
+  coord_cartesian(ylim = c(0, 1500)) +
+  theme_bw() + ggtitle("Spread of Countries in 2000, 2012, and 2024") +
+  xlab("Year") + ylab("Watts per Person") +
+  theme(plot.title = element_text(face = "bold", hjust = 0.5, size = 16))
+```
+
+These are the boxplots for every country in 2000, 2012, and 2024. The graph is zoomed in to 1500 watts, which will leave out some of the outliers seen earlier, but will make it easier to see the averages. You can see in 2000 the box is a lot smaller and closer to 0. However by 2024 the median line rose to 175 and the box is much taller. This graph is interesting because although the top line grew by 5x and went from 135 to 659, the bottom line grew over 250x from 0.23 to 52. So while I did predict the lower countries would be growing at a faster rate, their overall production still isn't close.
+
+## Question 3, exceptions within regions
+
+```{r q3, echo=FALSE}
+regions %>%
+  arrange(region, year) %>%
+  group_by(region) %>%
+  summarise(start = first(watts), end = last(watts), growth = end / start) %>%
+  arrange(desc(growth))
+
+# adds a continent for each country
+countries <- countries %>%
+  mutate(continent = countrycode(code, origin = "iso3c", destination = "un.region.name"))
+
+country_change <- countries %>%
+  arrange(entity, year) %>%
+  group_by(entity, continent) %>%
+  summarise(change = last(watts) - first(watts))
+
+# biggest gain and biggest loss in each continent
+country_change %>%
+  filter(!is.na(continent)) %>%
+  group_by(continent) %>%
+  filter(change == max(change) | change == min(change)) %>%
+  arrange(continent, change)
+
+declines <- country_change %>%
+  filter(change < 0)
+
+decline_plot = ggplot(declines, aes(x = reorder(entity, change), y = change, fill = continent)) +
+  geom_col() + coord_flip() +
+  theme_bw() + ggtitle("Countries with Less Capacity per Person in 2024 than 2000") +
+  xlab("Country") + ylab("Change in Watts per Person") + labs(fill = "Continent") +
+  theme(plot.title = element_text(face = "bold", hjust = 0.5, size = 16))
+
+decline_plot
+```
+
+I think the most interesting thing about this graph is that the biggest losers in terms of renewable energy are in the Americas or central Asia. Paraguay is particularly interesting because it lost over 2x more capacity per person compared to the next country. The interesting thing about this is that it isn't from removing renewables, but instead from reaching its maximum with particularly hydro power, paired with large population growth.
+
+## Conclusion
+
+- The world greatly increased its capacity going from 123.9 watts per person to 544.5 in 25 years, even though the population went up about 2 billion.
+- Rate of renewables also increased, with both developed and less developed countries increasing by over 2x every 10 years.
+- There are still many countries, particularly in Africa, where renewables are still very uncommon and need to be further invested in.
+- While many European and North American countries had a head start, other regions such as Asia are starting to catch up with renewables on a rate base.
+- Despite this most countries are still well below the mean thanks to countries like Iceland greatly bringing up the average.
+- My predictions about rate were semi correct, I thought the western countries would be slowing down in development and start reaching their capacities, but that was incorrect. I was correct about some less developed countries growing at a faster rate than them though.
+- Many of the countries at the top are there because of circumstance, such as Iceland with all of its geothermal energy, along with them having the resources and investment to claim it.
+- If we can get the ball rolling in the regions where renewable energy is scarce, we could likely see exponential growth like we have in almost every region in the world.
+
+### Limitations
+
+- The data only measures in capacity, not total generation.
+- The data also doesn't show the raw population data.
+- Doesn't split up renewables into its types, just all categorized as the same.
+- Doesn't have projected maximums or a way to tell if a country is unable or unwilling to use renewables.
+
+### Future work
+
+- I would like a way to see the countries wealth or GDP per capita, to see the correlation between wealth and renewables.
+- I would also like to split the renewables types so that we can see what has stagnated, and what is causing the big growth.
+
+## Citations
+
+“Data Page: Renewable electricity-generating capacity per person”. Our World in Data (2026). Data adapted from International Renewable Energy Agency and United Nations World Population Prospects. Retrieved from https://archive.ourworldindata.org/20261102-112946/grapher/renewable-electricity-generating-capacity-per-capita.html [online resource]
+
+Batiactu. “Saint-Pierre-et-Miquelon abandonne l’éolien.” Batiactu, c. 2014. https://www.batiactu.com/edito/saint-pierre-et-miquelon-abandonne-l-eolien-37138.php
